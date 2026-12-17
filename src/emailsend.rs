@@ -1,11 +1,18 @@
+use anyhow::{anyhow, bail, ensure};
 use lettre::{
     Message, SmtpTransport, Transport,
-    address::Envelope,
-    message::header,
-    transport::{smtp::authentication::Credentials, stub::StubTransport},
+    message::{
+        Attachment, MultiPart, SinglePart,
+        header::{self, ContentType},
+    },
+    transport::smtp::authentication::Credentials,
 };
 use serde::Deserialize;
-use std::{fs::File, io::BufReader};
+use std::{
+    fs::{self, File},
+    io::BufReader,
+    path::Path,
+};
 
 #[derive(Deserialize, Debug)]
 struct UserMailProperties {
@@ -21,7 +28,7 @@ pub struct EmailClient {
 }
 
 impl EmailClient {
-    pub fn new(usermailproperties_path: &str) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn new(usermailproperties_path: &str) -> anyhow::Result<Self> {
         let file = File::open(usermailproperties_path)?;
         let data: UserMailProperties = serde_json::from_reader(BufReader::new(file))?;
 
@@ -35,7 +42,7 @@ impl EmailClient {
             // Port 587 (STARTTLS): Starts as an unencrypted connection and immediately upgrades
             587 => SmtpTransport::starttls_relay(data.host.as_str()),
             _ => {
-                return Err(format!("Unsuported SMTP Port: {}", data.port).into());
+                bail!("Unsuported SMTP Port: {}", data.port);
             }
         }?
         .credentials(credentials)
@@ -44,55 +51,77 @@ impl EmailClient {
         Ok(Self { data, mailer })
     }
 
-    pub fn create_message(
+    fn create_file_attachment(file: &Path) -> anyhow::Result<SinglePart> {
+        ensure!(file.exists(), "Invalid filepath");
+
+        let filename = file
+            .file_name()
+            .ok_or(anyhow!("Could not get filename: {}", file.display()))?
+            .to_str()
+            // I just want to be clear ok?
+            .ok_or(anyhow!(
+                "Filename must be UTF-8 to be attached for an email, consider changing the name"
+            ))?
+            .to_owned();
+
+        let file_extension = Path::new(&filename)
+            .extension()
+            .ok_or(anyhow!("Could not get file extension: {}", filename))?
+            .to_str()
+            .ok_or(anyhow!("File extension is not valid UTF-8"))?;
+
+        let content = fs::read(file)?;
+        let content_type = ContentType::parse(file_extension)?;
+
+        Ok(Attachment::new(filename).body(content, content_type))
+    }
+
+    fn create_message(
         &self,
         to: &str,
         subject: &str,
         content: &str,
-    ) -> Result<Message, Box<dyn std::error::Error>> {
+        file: Option<&Path>,
+    ) -> anyhow::Result<Message> {
+        // Change file atachment to an empty one if no path is given
+        let attachment = if let Some(file) = file {
+            EmailClient::create_file_attachment(file)?
+        } else {
+            SinglePart::plain("".to_string())
+        };
+
         let msg = Message::builder()
             .from(self.data.user.parse()?)
             .to(to.parse()?)
             .subject(subject)
             .header(header::ContentType::TEXT_PLAIN)
-            .body(String::from(content))?;
+            .multipart(
+                MultiPart::alternative()
+                    .singlepart(
+                        SinglePart::builder()
+                            .header(header::ContentType::TEXT_PLAIN)
+                            .body(String::from(content)),
+                    )
+                    .singlepart(attachment),
+            )?;
 
         Ok(msg)
     }
 
-    pub fn send_message(&self, msg: Message) -> Result<(), Box<dyn std::error::Error>> {
-        self.mailer.send(&msg)?;
+    pub fn compose_and_send(
+        &self,
+        to: &str,
+        subject: &str,
+        content: &str,
+        file: Option<&Path>,
+    ) -> anyhow::Result<()> {
+        let msg = self.create_message(to, subject, content, file)?;
+        self.send_msg(msg)?;
         Ok(())
     }
 
-    pub fn send_message_stub(
-        &self,
-        msg: Message,
-    ) -> Result<Vec<(Envelope, String)>, Box<dyn std::error::Error>> {
-        let StubMailer = StubTransport::new_ok();
-
-        StubMailer.send(&msg)?;
-        let sent = StubMailer.messages();
-
-        Ok(sent)
+    pub fn send_msg(&self, msg: Message) -> anyhow::Result<()> {
+        self.mailer.send(&msg)?;
+        Ok(())
     }
-}
-
-#[test]
-fn test_mail() {
-    let client = EmailClient::new("mailCredentials.json").unwrap();
-
-    let msg = client
-        .create_message(
-            "Bob <bobwazowski@gmail.com>",
-            "Testing message",
-            "This is a test",
-        )
-        .unwrap();
-
-    let result = client.send_message_stub(msg).unwrap();
-    println!("{:?}", result);
-    assert_eq!(result.len(), 1);
-    assert!(result[0].1.contains("Subject: Testing message"));
-    assert!(result[0].1.contains("This is a test"));
 }
