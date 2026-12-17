@@ -76,31 +76,19 @@ impl EmailClient {
         Ok(Attachment::new(filename).body(content, content_type))
     }
 
-    pub fn compose_and_send(
+    fn create_message(
         &self,
         to: &str,
         subject: &str,
         content: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        let msg = Message::builder()
-            .from(self.data.user.parse()?)
-            .to(to.parse()?)
-            .subject(subject)
-            .header(header::ContentType::TEXT_PLAIN)
-            .body(String::from(content))?;
-
-        self.send_msg(msg)?;
-        Ok(())
-    }
-
-    pub fn compose_and_send_with_attachment(
-        &self,
-        to: &str,
-        subject: &str,
-        content: &str,
-        file: &Path,
-    ) -> anyhow::Result<()> {
-        let attachment = EmailClient::create_file_attachment(file)?;
+        file: Option<&Path>,
+    ) -> anyhow::Result<Message> {
+        // Change file atachment to an empty one if no path is given
+        let attachment = if let Some(file) = file {
+            EmailClient::create_file_attachment(file)?
+        } else {
+            SinglePart::plain("".to_string())
+        };
 
         let msg = Message::builder()
             .from(self.data.user.parse()?)
@@ -117,6 +105,17 @@ impl EmailClient {
                     .singlepart(attachment),
             )?;
 
+        Ok(msg)
+    }
+
+    pub fn compose_and_send(
+        &self,
+        to: &str,
+        subject: &str,
+        content: &str,
+        file: Option<&Path>,
+    ) -> anyhow::Result<()> {
+        let msg = self.create_message(to, subject, content, file)?;
         self.send_msg(msg)?;
         Ok(())
     }
