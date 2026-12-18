@@ -1,6 +1,6 @@
 # Quicksend
 
-A small cli program to send mails directly from your terminal, so you can send quick mails without leaving the terminal :)
+A small cli program to send mails directly from your terminal, so you can send quick mails without opening the browser
 
 ```
 Usage: quicksend [OPTIONS] [TO] [SUBJECT] [CONTENT]
