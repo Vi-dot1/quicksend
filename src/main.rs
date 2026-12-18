@@ -1,8 +1,28 @@
+mod cli;
+use anyhow::{anyhow, bail, ensure};
+use clap::Parser;
+
 mod emailsend;
 
-use crate::emailsend::EmailClient;
+fn main() -> anyhow::Result<()> {
+    let cli = cli::Cli::parse();
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = EmailClient::new("mailCredentials.json")?;
+    // Had to add it as a closure so the error is not consumed on the first `ok_or`
+    let usage_error_msg = || anyhow!("type 'quicksend --help' for more info");
+
+    let to = cli.to.ok_or_else(usage_error_msg)?;
+    let subject = cli.subject.ok_or_else(usage_error_msg)?;
+    let content = cli.content.ok_or_else(usage_error_msg)?;
+
+    // TODO: Allow for setting in credentials manually
+    let client = emailsend::EmailClient::new("mailCredentials.json")?;
+
+    let file = if let Some(path) = &cli.attachment {
+        Some(path.as_path())
+    } else {
+        None
+    };
+    client.compose_and_send(&to, &subject, &content, file)?;
+
     Ok(())
 }
