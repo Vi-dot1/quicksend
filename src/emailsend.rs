@@ -7,6 +7,7 @@ use lettre::{
     },
     transport::smtp::authentication::Credentials,
 };
+use mime_guess;
 use serde::Deserialize;
 use std::{
     fs::{self, File},
@@ -36,7 +37,7 @@ impl EmailClient {
 
         // Create the mailer depending the port
         let mailer = match data.port {
-            // Port 465 (Implicit TLS): Encrypts the connection immediately before any data is sent.
+            // Port 465 (Implicit TLS): Encrypts the connection immediately before any data is sent
             465 => SmtpTransport::relay(data.host.as_str()),
 
             // Port 587 (STARTTLS): Starts as an unencrypted connection and immediately upgrades
@@ -64,14 +65,14 @@ impl EmailClient {
             ))?
             .to_owned();
 
-        let file_extension = Path::new(&filename)
-            .extension()
-            .ok_or(anyhow!("Could not get file extension: {}", filename))?
-            .to_str()
-            .ok_or(anyhow!("File extension is not valid UTF-8"))?;
-
         let content = fs::read(file)?;
-        let content_type = ContentType::parse(file_extension)?;
+
+        // We need get the proper mime type from this
+        let content_type = ContentType::parse(
+            mime_guess::from_path(&filename)
+                .first_or_text_plain()
+                .essence_str(),
+        )?;
 
         Ok(Attachment::new(filename).body(content, content_type))
     }
@@ -85,26 +86,24 @@ impl EmailClient {
     ) -> anyhow::Result<Message> {
         // Change file atachment to an empty one if no path is given
         let attachment = if let Some(file) = file {
-            EmailClient::create_file_attachment(file)?
+            Some(EmailClient::create_file_attachment(file)?)
         } else {
-            SinglePart::plain("".to_string())
+            None
         };
 
         let msg = Message::builder()
             .from(self.data.user.parse()?)
             .to(to.parse()?)
-            .subject(subject)
-            .header(header::ContentType::TEXT_PLAIN)
-            .multipart(
-                MultiPart::alternative()
-                    .singlepart(
-                        SinglePart::builder()
-                            .header(header::ContentType::TEXT_PLAIN)
-                            .body(String::from(content)),
-                    )
-                    .singlepart(attachment),
-            )?;
+            .subject(subject);
 
+        let msg = match attachment {
+            Some(attachment) => msg.multipart(
+                MultiPart::mixed()
+                    .singlepart(SinglePart::plain(String::from(content)))
+                    .singlepart(attachment),
+            )?,
+            None => msg.body(String::from(content))?,
+        };
         Ok(msg)
     }
 
@@ -122,6 +121,42 @@ impl EmailClient {
 
     pub fn send_msg(&self, msg: Message) -> anyhow::Result<()> {
         self.mailer.send(&msg)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod MsgIntegrity {
+    use crate::emailsend::EmailClient;
+    use anyhow::Ok;
+    use std::path::Path;
+
+    #[test]
+    fn check_msg_only_text() -> anyhow::Result<()> {
+        let client = EmailClient::new("mailCredentials.json")?;
+
+        let msg = client.create_message(
+            "samplemail@provider.com",
+            "Sample Message",
+            "Hello World",
+            None,
+        )?;
+        println!("{:?}", msg);
+        Ok(())
+    }
+
+    #[test]
+    fn check_msg_attachment() -> anyhow::Result<()> {
+        let client = EmailClient::new("mailCredentials.json")?;
+
+        let path = Path::new("mailCredentials.json");
+        let msg = client.create_message(
+            "samplemail@provider.com",
+            "Sample Message",
+            "Hello World",
+            Some(path),
+        )?;
+        println!("{:?}", msg);
         Ok(())
     }
 }
