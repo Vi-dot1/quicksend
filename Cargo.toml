@@ -7,5 +7,6 @@ edition = "2024"
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 lettre = "0.11.23"
+mime_guess = "2.0.5"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0"
