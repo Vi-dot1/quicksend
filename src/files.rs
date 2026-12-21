@@ -1,25 +1,50 @@
-use std::{env, fs, os::unix::fs::symlink, path::Path};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
-use anyhow::{Ok, anyhow, bail, ensure};
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
+#[cfg(windows)]
+use std::os::windows::fs::symlink_file as symlink;
+
+use anyhow::{anyhow, bail, ensure};
 use dirs;
 
-fn check_current_config() -> anyhow::Result<()> {
+const CREDENTIALS_SYMLINK_NAME: &str = "creds.json";
+
+fn config_dir() -> anyhow::Result<PathBuf> {
     let config_path = dirs::config_local_dir()
         .ok_or_else(|| anyhow!("Could not find local config folder!"))?
-        .join("quicksend/credLink.json");
+        .join("quicksend");
 
+    // I'm conscious this is not idiomatic, the function is both handling the creation of the config dir and its return
+    // but I'm not segregating a single line of code to whole new function, OK?
+    fs::create_dir_all(&config_path)?;
+
+    Ok(config_path.join("creds.json"))
+}
+
+fn check_current_config() -> anyhow::Result<()> {
+    let config_path = config_dir()?.join(CREDENTIALS_SYMLINK_NAME);
     ensure!(
         config_path.exists(),
-        anyhow!("Please load a json file with proper credentials with --load PATH")
+        anyhow!("Please set a json file with proper credentials with --load PATH or --use PATH")
     );
+    Ok(())
+}
 
+fn del_current_config() -> anyhow::Result<()> {
+    let config_path = config_dir()?.join(CREDENTIALS_SYMLINK_NAME);
+
+    if config_path.exists() {
+        fs::remove_file(config_path)?;
+    }
     Ok(())
 }
 
 fn add_config_file(path: &Path) -> anyhow::Result<()> {
-    let config_path = dirs::config_local_dir()
-        .ok_or_else(|| anyhow!("Could not find local config folder!"))?
-        .join("quicksend/credLink.json");
+    let config_path = config_dir()?.join(CREDENTIALS_SYMLINK_NAME);
 
     let extension_error = || anyhow!("Invalid file extension, must be .json");
     let ext = path
@@ -29,11 +54,12 @@ fn add_config_file(path: &Path) -> anyhow::Result<()> {
         .ok_or_else(extension_error)?;
     ensure!(ext == "json", extension_error());
 
-    // 99% sure everything this could run on will be unix based
-    if env::consts::OS == "windows" {
-        // Flojera
-        bail!("Switch to linux, at least until I check how to manage symlinks with some care");
-    }
+    // Note: windows symlink_file is imported as symlink
     symlink(path, config_path)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    fn test_loaded_path() {}
 }
