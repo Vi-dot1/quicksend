@@ -1,10 +1,7 @@
 use anyhow::{anyhow, bail, ensure};
 use lettre::{
     Message, SmtpTransport, Transport,
-    message::{
-        Attachment, MultiPart, SinglePart,
-        header::{self, ContentType},
-    },
+    message::{Attachment, MultiPart, SinglePart, header::ContentType},
     transport::smtp::authentication::Credentials,
 };
 use mime_guess;

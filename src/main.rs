@@ -1,8 +1,9 @@
 mod cli;
+mod emailsend;
+mod files;
+
 use anyhow::{anyhow, bail, ensure};
 use clap::Parser;
-
-mod emailsend;
 
 fn main() -> anyhow::Result<()> {
     let cli = cli::Cli::parse();
