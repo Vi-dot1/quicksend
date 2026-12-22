@@ -8,11 +8,27 @@ use clap::Parser;
 fn main() -> anyhow::Result<()> {
     let cli = cli::Cli::parse();
 
-    // Argument handling
+    // Loading credentials
+    if let Some(cred) = cli.creds.load {
+        files::add_config_file(cred)?;
+        println!(
+            "Credentials successfuly linked to {:#?}",
+            files::cred_file_path()
+        )
+    }
+
+    // Attachment
     let file = if let Some(path) = &cli.attachment {
         Some(path.as_path())
     } else {
         None
+    };
+
+    // Credentials
+    let credentials = if let Some(cred) = cli.creds.using {
+        cred
+    } else {
+        files::cred_file_path()?
     };
 
     // Had to add it as a closure so the error is not consumed on the first `ok_or`
@@ -22,8 +38,7 @@ fn main() -> anyhow::Result<()> {
     let subject = cli.subject.ok_or_else(usage_error_msg)?;
     let content = cli.content.ok_or_else(usage_error_msg)?;
 
-    // TODO: Allow for setting in credentials manually
-    let client = emailsend::EmailClient::new("mailCredentials.json")?;
+    let client = emailsend::EmailClient::new(&credentials)?;
 
     client.compose_and_send(&to, &subject, &content, file)?;
     Ok(())
