@@ -1,5 +1,6 @@
 use std::{
-    env, fs,
+    env,
+    fs::{self, canonicalize},
     path::{Path, PathBuf},
 };
 
@@ -12,52 +13,56 @@ use anyhow::{anyhow, ensure};
 use dirs;
 
 const CREDENTIALS_SYMLINK_NAME: &str = "creds.json";
-
-fn make_path_absolute(mut path: PathBuf) -> anyhow::Result<PathBuf> {
-    if !path.is_absolute() {
-        path = env::current_dir()?.join(path);
-    }
-    Ok(path)
-}
+const CONFIG_FOLDER_NAME: &str = "quicksend";
 
 fn config_dir() -> anyhow::Result<PathBuf> {
     let config_path = dirs::config_local_dir()
         .ok_or_else(|| anyhow!("Could not find local config folder!"))?
-        .join("quicksend");
+        .join(CONFIG_FOLDER_NAME);
 
     // I'm conscious this is not idiomatic, the function is both handling the creation of the config dir and its return
     // but I'm not segregating a single line of code to a whole new function, OK?
     fs::create_dir_all(&config_path)?;
 
-    Ok(config_path.join("creds.json"))
-}
-
-fn cred_file_path() -> anyhow::Result<PathBuf> {
-    let config_path = config_dir()?.join(CREDENTIALS_SYMLINK_NAME);
     Ok(config_path)
 }
 
-fn check_current_config() -> anyhow::Result<()> {
-    let config_path = cred_file_path()?;
+fn create_cred_file() -> anyhow::Result<()> {
+    Ok(())
+}
+
+pub fn cred_file_path() -> anyhow::Result<PathBuf> {
+    let path = config_dir()?.join(CREDENTIALS_SYMLINK_NAME);
     ensure!(
-        config_path.exists(),
-        anyhow!("Please set a json file with proper credentials with --load PATH or --use PATH")
+        path.exists(),
+        "Please set a json file with proper credentials with --load PATH or --use PATH"
+    );
+    Ok(path)
+}
+
+fn check_current_config() -> anyhow::Result<()> {
+    let cred_path = cred_file_path()?;
+    ensure!(
+        cred_path.exists(),
+        "Please set a json file with proper credentials with --load PATH or --use PATH"
     );
     Ok(())
 }
 
-fn del_current_config() -> anyhow::Result<()> {
-    let config_path = cred_file_path()?;
-    if config_path.exists() {
-        fs::remove_file(config_path)?;
+pub fn del_current_config() -> anyhow::Result<()> {
+    let cred_path = cred_file_path()?;
+    if cred_path.exists() {
+        fs::remove_file(cred_path)?;
     }
     Ok(())
 }
 
-fn add_config_file(path: PathBuf) -> anyhow::Result<()> {
-    let config_path = cred_file_path()?;
+pub fn add_config_file(path: PathBuf) -> anyhow::Result<()> {
+    let cred_path = cred_file_path()?;
 
     let extension_error = || anyhow!("Invalid file extension, must be .json");
+
+    // Just to get the extension...
     let ext = path
         .extension()
         .ok_or_else(extension_error)?
@@ -68,6 +73,6 @@ fn add_config_file(path: PathBuf) -> anyhow::Result<()> {
     del_current_config()?;
 
     // Note: windows symlink_file is imported here as just symlink
-    symlink(make_path_absolute(path)?, config_path)?;
+    symlink(canonicalize(path)?, cred_path)?;
     Ok(())
 }
