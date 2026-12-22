@@ -33,10 +33,6 @@ fn create_cred_file() -> anyhow::Result<()> {
 
 pub fn cred_file_path() -> anyhow::Result<PathBuf> {
     let path = config_dir()?.join(CREDENTIALS_SYMLINK_NAME);
-    ensure!(
-        path.exists(),
-        "Please set a json file with proper credentials with --load PATH or --use PATH"
-    );
     Ok(path)
 }
 

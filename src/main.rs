@@ -13,7 +13,7 @@ fn main() -> anyhow::Result<()> {
         files::add_config_file(cred)?;
         println!(
             "Credentials successfuly linked to {:#?}",
-            files::cred_file_path()
+            files::cred_file_path()?
         )
     }
 
