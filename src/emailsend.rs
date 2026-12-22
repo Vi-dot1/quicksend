@@ -26,7 +26,7 @@ pub struct EmailClient {
 }
 
 impl EmailClient {
-    pub fn new(usermailproperties_path: &str) -> anyhow::Result<Self> {
+    pub fn new(usermailproperties_path: &Path) -> anyhow::Result<Self> {
         let file = File::open(usermailproperties_path)?;
         let data: UserMailProperties = serde_json::from_reader(BufReader::new(file))?;
 
@@ -130,7 +130,7 @@ mod MsgIntegrity {
 
     #[test]
     fn check_msg_only_text() -> anyhow::Result<()> {
-        let client = EmailClient::new("mailCredentials.json")?;
+        let client = EmailClient::new(Path::new("mailCredentials.json"))?;
 
         let msg = client.create_message(
             "samplemail@provider.com",
@@ -144,7 +144,7 @@ mod MsgIntegrity {
 
     #[test]
     fn check_msg_attachment() -> anyhow::Result<()> {
-        let client = EmailClient::new("mailCredentials.json")?;
+        let client = EmailClient::new(Path::new("mailCredentials.json"))?;
 
         let path = Path::new("mailCredentials.json");
         let msg = client.create_message(
