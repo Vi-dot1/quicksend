@@ -26,13 +26,21 @@ pub struct Cli {
     )]
     pub attachment: Option<PathBuf>,
 
+    #[arg(
+        short,
+        long,
+        value_name = "CREDS",
+        help = "Path to a json file with credentials to use for in a message"
+    )]
+    pub using: Option<PathBuf>,
+
     #[command(flatten)]
-    pub creds: Creds,
+    pub cred_loading: LoadingCreds,
 }
 
 #[derive(Args)]
 #[group(required = false, multiple = false)]
-pub struct Creds {
+pub struct LoadingCreds {
     #[arg(
         short,
         long,
@@ -41,11 +49,6 @@ pub struct Creds {
     )]
     pub load: Option<PathBuf>,
 
-    #[arg(
-        short,
-        long,
-        value_name = "CREDS",
-        help = "Path to a json file with credentials to use for in a message"
-    )]
-    pub using: Option<PathBuf>,
+    #[arg(short, long, help = "Deletes symlink in local config")]
+    pub del: bool,
 }

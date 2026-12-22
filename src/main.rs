@@ -9,12 +9,19 @@ fn main() -> anyhow::Result<()> {
     let cli = cli::Cli::parse();
 
     // Loading credentials
-    if let Some(cred) = cli.creds.load {
+    if let Some(cred) = cli.cred_loading.load {
         files::add_config_file(cred)?;
         println!(
             "Credentials successfuly linked to {:#?}",
             files::cred_file_path()?
-        )
+        );
+        return Ok(());
+    }
+
+    if cli.cred_loading.del {
+        files::del_current_config()?;
+        println!("Deleted linked credentials");
+        return Ok(());
     }
 
     // Attachment
@@ -25,7 +32,7 @@ fn main() -> anyhow::Result<()> {
     };
 
     // Credentials
-    let credentials = if let Some(cred) = cli.creds.using {
+    let credentials = if let Some(cred) = cli.using {
         cred
     } else {
         files::cred_file_path()?
